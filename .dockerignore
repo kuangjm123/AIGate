@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+bin
+.git
+.agents
+.idea
+.vscode
+desktop/build

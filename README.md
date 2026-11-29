@@ -1,86 +1,113 @@
-![AIGate：编程助手只对接一个本机地址。模型请求走 3425，控制台走 8081，再转到 API 供应商或本机订阅。](./assets/readme/hero.svg)
+# AIGate
 
-编程助手各自带一套协议和密钥。AIGate 在本机收口：应用仍用自己的协议说话，网关转给配置好的 API 供应商，或转给这台电脑上已经登录的订阅，再把回复翻回去。一家还没开始答复、并且路由允许时，换下一家。每次调用记在同一本用量账上。
+中心多租户模型网关（Hub）+ 本地助手（Agent）。设计依据见 [docs/DESIGN.md](docs/DESIGN.md)，
+目录与模块说明见 [docs/project-structure.md](docs/project-structure.md)。
 
-## 一次请求怎样走完
+Go module 名为 `github.com/kuangjm123/AIGate`，与 GitHub 仓库保持一致。
 
-![一次请求的四步：按路径认出协议，选中供应商或订阅，把回复翻回应用的协议，并记下用量。](./assets/readme/workflow.svg)
+## 当前状态
 
-应用把基地址设成网关源 `http://127.0.0.1:3425`，再接自己的路径。带不带 `/v1` 是同一种协议。
+框架阶段（Phase 0 之前）：入口可编译运行，接口和数据模型已定义，业务端点返回
+`501 not_implemented`。第一版只覆盖 **Solo** 与 **Team** 模式，Enterprise 能力不在范围内。
 
-| 协议 | 路径 |
-| --- | --- |
-| Chat Completions | `POST /v1/chat/completions`、`POST /chat/completions` |
-| Responses | `POST /v1/responses`、`POST /responses` |
-| Anthropic Messages | `POST /v1/messages`、`POST /messages` |
-| Gemini | `POST /v1beta/models/{model}:generateContent` 或 `:streamGenerateContent` |
-| Ollama | `POST /api/chat` |
+## 常用命令
 
-Claude Code 还会用 `POST /v1/messages/count_tokens`（或省略 `/v1`）估算上下文；网关本地估算并返回 `{"input_tokens":N}`，不访问供应商，也不记用量。Anthropic 模型名末尾的 `[1m]` 只表示 1M 上下文，网关查路由前会去掉。
-
-同一协议原样转发，只换上游模型名。不同协议之间翻译正文、流式事件、工具调用和推理文本。调用方看到的名字仍是目录里的那个。
-
-`GET /v1/models`、`GET /models`、`GET /api/tags`、`GET /v1beta/models` 返回目录。`GET /api/hello` 返回 `{"name":"aigate"}`，不需要令牌。
-
-路由用一个名字按顺序尝试多家。默认只在上游不可达时换下一家。鉴权失败、限流、额度用尽要在这条路由里单独允许才会继续。回复已经开始交给应用之后，不再换。同一段对话尽量留在上次答过的那一家。会话标识用请求里的 `x-session-id`、`x-claude-code-session-id`、`x-conversation-id` 或 `conversation-id`。没有标识就不编造会话，也不留下正文。
-
-## 快速开始
-
-需要 Go 1.26.8。
-
-```
+```powershell
+go build ./...
 go test ./...
-go build -o bin/aigate ./cmd/aigate
+go run ./cmd/hub --role=control --database-url postgres://user:pass@localhost:5432/AIGate
+go run ./cmd/agent help
 ```
 
-然后运行 `bin/aigate`（Windows 上是 `bin\aigate.exe`）。开发时也可以 `go run ./cmd/aigate`。
+Hub 角色：
 
-打开 `http://127.0.0.1:8081` 进入本机控制台。
+- `--role=control`：控制面（`/api/v1/*`、`/agent/v1/*`），默认 `:8080`
+- `--role=gateway`：数据面（`/v1/*`），不暴露管理接口
 
-控制台改配置，网关读同一份快照。控制台地址不接受模型请求，网关地址不接受登录。两个监听写成同一个主机和端口时，两个都不打开。
+Agent 版本号通过链接参数注入：
 
-改了 `web/` 里的页面后，先构建再编译。页面嵌在 `internal/console/ui/dist`。
-
+```powershell
+go build -ldflags "-X github.com/kuangjm123/AIGate/internal/agent/cli.Version=0.1.0" ./cmd/agent
 ```
+
+前端管理台（Hub 控制台）：
+
+```powershell
 cd web
-npm ci
-npm run build
+npm install
+npm run dev   # http://localhost:5173，/api 代理到 Hub
 ```
 
-## 接入应用
+控制台已实现：登录/注册、创建工作区、工作区切换、成员与角色管理、邀请链接。
 
-控制台的 Agent 页检测已安装的编程助手。接入改的是那个应用自己的文件：基地址指向网关，密钥写成 `aigate-<应用名>`，模型列表写成当前目录。
+- 角色：Owner、Admin、Billing、Viewer 可登录；Member 提示使用 Agent 客户端。
 
-本机环回上，这把密钥会被接受，并记成调用方。另一台机器，或带 `X-Forwarded-For`、`Forwarded` 的请求，要使用控制台发放的网关令牌。
+### 单二进制包含控制台
 
-| 应用 | 接入时改的文件 |
-| --- | --- |
-| Claude Code | `$CLAUDE_CONFIG_DIR/settings.json`，未设置时 `~/.claude/settings.json` |
-| Codex | `~/.codex/config.toml` |
-| WorkBuddy | `~/.workbuddy/models.json` |
-| OpenCode | `~/.config/opencode/opencode.json`，已有 `opencode.jsonc` 时改那份 |
-| Gemini CLI | `~/.gemini/.env`、`~/.gemini/settings.json` |
-| Aider | `~/.aider.conf.yml` |
-| Cursor | 不改文件。在 Cursor 里把 OpenAI Base URL 设成网关源加 `/v1`，密钥填 `aigate-cursor` |
+控制台构建产物会嵌入 Hub 二进制，`go run ./cmd/hub` 同时提供页面和接口：
 
-没有可提供的对话模型、网关没在听，或文件读不出来时，接入不写文件。只在启动时读菜单的应用，接入之后要重新打开。
+```powershell
+.\scripts\build-console.ps1     # 或 .\scripts\build.ps1 生成 bin/hub.exe
+go run ./cmd/hub --role=control --listen=127.0.0.1:8080 `
+  --database-url "postgres://AIGate:devpass@localhost:5432/AIGate?sslmode=disable"
+```
 
-## 订阅登录
+打开 `http://localhost:8080` 就是控制台。没构建前端时，页面会提示“控制台尚未构建”。
 
-提供方页读取本机已经登录的助手，和手工添加的 API 密钥排在一起。令牌留在原来的文件里。关掉「读取本机订阅登录」后，这些文件不再读。
+开发时仍可用 Vite 热更新（端口 5173，`/api` 代理到 Hub）：
 
-能读到的有 Claude Code、Codex、GitHub Copilot、Gemini CLI、Antigravity、WorkBuddy。文件缺失是未登录。文件解析失败时这一行还在，模型名单不当成空的。
+```powershell
+cd web
+npm run dev
+```
 
-## 配置
+### 配置
 
-默认文件在用户配置目录的 `aigate/config.json`。Windows 上是 `%APPDATA%\aigate\config.json`。设置 `AIGATE_CONFIG` 时只用那个文件。用量在同目录的 `usage/attempts.jsonl`，结束的对话在 `usage/conversations/`。这份账现在能做的事见 [用量](docs/usage.md)。
+- 控制台来源：`HUB_CONSOLE_ORIGIN`，默认 `http://localhost:5173`，用于 Cookie 的 Origin 校验和邀请链接。单端口部署时设为 `http://localhost:8080`。
+- 代理目标：`VITE_API_TARGET`，默认 `http://localhost:8080`，仅 Vite 开发模式使用。
+- 会话：HttpOnly + SameSite=Lax Cookie，8 小时滑动、7 天绝对上限。
+- 邀请链接 7 天有效、只能使用一次；接受时要求登录账号已验证邮箱且与邀请邮箱一致。
 
-网关默认只听本机。给别的机器用时，在控制台打开共享，并把监听改成非环回地址。那些请求必须带发放的网关令牌。令牌可以限制可见和可调用的模型，明文只在创建时出现一次。控制台会话不能当作网关令牌。
 
-配置读不出来时，网关不接受模型请求。控制台页面仍能打开。坏文件会挪到旁边的 `.bad`。
+Agent 桌面客户端（Wails，`desktop/`，独立 Go module，直接调用 `internal/agent`）：
 
-供应商密钥、网关令牌和订阅令牌不会出现在读取接口里。
+```powershell
+cd desktop
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1   # 仅首次
+wails dev                                                    # 开发模式
+wails build -platform windows/amd64                          # 产物：build/bin/AIGate-agent.exe
+```
 
-插件可以在控制台里保存和排序。进程现在不加载插件。还没落地的决定见 [设计记录](docs/design/README.md)。
+客户端包含会话、路由、用量三个模块（内容待实现）。右上角注册和登录已接入 Hub：
 
-一次请求的完整路径见 [网关链路](docs/gateway-chain.md)。已经跑起来的行为见 [docs/subsystems](docs/subsystems/README.md)。产品承诺见 [产品需求](docs/gateway-prd.md)。
+- 注册字段：工作邮箱、密码、名字，密码至少 12 位。
+- 登录字段：工作邮箱、密码。
+- 访问令牌只存在 Go 进程内存；refresh token 存在系统钥匙串，重启后自动恢复登录。
+- 登出会吊销服务端会话并删除钥匙串条目。
+
+前端绑定 `desktop/frontend/src/wailsjs` 由 `wails generate module` 生成，修改
+`desktop/app.go` 的导出方法后需要重新生成。
+
+### 本地开发：数据库与 Hub
+
+```powershell
+$env:POSTGRES_PASSWORD = "devpass"
+docker compose -f deploy/compose/docker-compose.yml up -d postgres
+
+cd C:\repository\AIGate
+go run ./cmd/hub --role=control --listen=127.0.0.1:8080 `
+  --database-url "postgres://AIGate:devpass@localhost:5432/AIGate?sslmode=disable"
+```
+
+Hub 启动时会自动执行 `migrations/` 下尚未应用的迁移。开发环境未设置 `HUB_JWT_SECRET`
+时会生成临时密钥，重启后已签发的令牌失效；生产环境必须显式设置。
+
+桌面端默认连接 `http://127.0.0.1:8080`，可用 `HUB_URL` 环境变量覆盖：
+
+```powershell
+$env:HUB_URL = "http://127.0.0.1:8080"
+cd cmd/agent
+go run . ui
+```
+
+自托管部署见 [deploy/compose/docker-compose.yml](deploy/compose/docker-compose.yml)。

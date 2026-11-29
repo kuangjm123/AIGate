@@ -1,0 +1,54 @@
+# 自托管 Compose（DESIGN.md §4.4）。TLS 由外部反向代理终止，此处不包含。
+# 运行前设置：POSTGRES_PASSWORD=...
+name: AIGate
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: AIGate
+      POSTGRES_USER: AIGate
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      # 仅本地开发：让宿主机上的 hub 进程能连接。生产不要把数据库暴露到公网。
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U AIGate -d AIGate"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7
+    profiles: ["redis"]
+
+  hub-control:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    command: ["--role=control", "--listen=:8080"]
+    environment:
+      HUB_DATABASE_URL: postgres://AIGate:${POSTGRES_PASSWORD}@postgres:5432/AIGate?sslmode=disable
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  hub-gateway:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    command: ["--role=gateway", "--listen=:8081"]
+    environment:
+      HUB_DATABASE_URL: postgres://AIGate:${POSTGRES_PASSWORD}@postgres:5432/AIGate?sslmode=disable
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:

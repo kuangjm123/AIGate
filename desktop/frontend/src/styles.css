@@ -1,0 +1,390 @@
+:root {
+  --paper: #edefea;
+  --surface: #f7f8f5;
+  --field: #ffffff;
+  --ink: #15181a;
+  --muted: #5b645e;
+  --rule: #c6ccc5;
+  --live: #1e7a62;
+  --idle: #a8691b;
+  --error: #a23b2a;
+  --font-sans: "Chivo", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+}
+
+/* 外壳：顶部状态栏 + 左侧导航 + 正文 */
+.shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 184px 1fr;
+  grid-template-rows: 52px 1fr;
+}
+
+.topbar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 0 24px 0 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.brand {
+  width: 184px;
+  padding-left: 24px;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+
+.edge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.edge-address {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.edge-state {
+  color: var(--idle);
+}
+
+.lamp {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--idle);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--idle) 20%, transparent);
+}
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  padding-top: 20px;
+  border-right: 1px solid var(--rule);
+}
+
+.rail-link {
+  position: relative;
+  display: block;
+  padding: 10px 24px;
+  color: var(--muted);
+  font-size: 15px;
+  text-decoration: none;
+}
+
+.rail-link:hover {
+  color: var(--ink);
+}
+
+.rail-link.active {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.rail-link.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  background: var(--ink);
+}
+
+.content {
+  max-width: 760px;
+  padding: 40px 48px;
+}
+
+/* 模块页 */
+.module-head h1 {
+  margin: 0 0 8px;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.module-head p {
+  margin: 0;
+  max-width: 52ch;
+  color: var(--muted);
+}
+
+.module-empty {
+  max-width: 52ch;
+  margin-top: 40px;
+  padding-top: 24px;
+  border-top: 1px solid var(--rule);
+}
+
+.module-empty h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.module-empty p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.cmd {
+  padding: 1px 6px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 认证区 */
+.auth {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.who {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+  font-size: 13px;
+}
+
+.who span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.auth-note {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  background: var(--live);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.btn-text {
+  padding: 6px 2px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 4px;
+}
+
+.btn-text:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.btn-solid {
+  padding: 7px 14px;
+  border: 0;
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-solid:hover {
+  background: #2c3236;
+}
+
+.btn-solid:disabled {
+  opacity: 0.45;
+  cursor: wait;
+}
+
+.btn-block {
+  width: 100%;
+  padding: 10px 14px;
+}
+
+/* 登录 / 注册弹窗 */
+.auth-dialog {
+  width: min(420px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--ink);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.auth-dialog::backdrop {
+  background: rgb(21 24 26 / 0.35);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 28px;
+}
+
+.auth-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.auth-head h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.icon-btn {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.lead {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.field input {
+  padding: 9px 10px;
+  border: 1px solid var(--rule);
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+
+.field input:focus-visible {
+  border-color: var(--live);
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.form-error {
+  margin: 0;
+  color: var(--error);
+  font-size: 14px;
+}
+
+.form-foot {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.switch {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--live);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* 窄屏：导航改为顶部横排 */
+@media (max-width: 720px) {
+  .shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto 1fr;
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 12px 16px;
+  }
+
+  .brand {
+    width: auto;
+    padding-left: 0;
+  }
+
+  .rail {
+    flex-direction: row;
+    padding: 0 16px;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .rail-link {
+    padding: 12px;
+  }
+
+  .rail-link.active::before {
+    top: auto;
+    left: 12px;
+    right: 12px;
+    bottom: 0;
+    width: auto;
+    height: 2px;
+  }
+
+  .content {
+    padding: 28px 16px;
+  }
+}

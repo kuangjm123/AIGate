@@ -1,3 +1,24 @@
+# Go
 /bin/
-/web/node_modules/
 .gocache/
+*.exe
+*.test
+*.out
+
+# 前端依赖与构建产物
+node_modules/
+dist/
+web/.vite/
+
+# 桌面端（Wails）
+desktop/build/bin/
+desktop/frontend/package.json.md5
+
+# 本地环境与临时文件
+.tmp/
+.env
+.env.*
+
+# IDE
+.idea/
+.vscode/
