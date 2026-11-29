@@ -133,7 +133,7 @@ func (a *App) ensureEdge() error {
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	srv := edge.New(fmt.Sprintf("127.0.0.1:%d", c.LocalEdgePort), path, keychain.OSStore{})
+	srv := edge.New(fmt.Sprintf("127.0.0.1:%d", c.LocalEdgePort), path, a.keychain)
 	srv.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	go func() {
 		if err := srv.ListenAndServe(ctx); err != nil {
@@ -207,7 +207,7 @@ func (a *App) ListProviders() ([]ProviderView, error) {
 	if err != nil {
 		return nil, err
 	}
-	keys := keychain.OSStore{}
+	keys := a.keychain
 	out := make([]ProviderView, 0, len(c.Providers))
 	for _, p := range c.Providers {
 		_, keyErr := keys.Get(keychain.ProviderAccount(p.ID))
@@ -275,7 +275,7 @@ func (a *App) SaveProvider(id, name, baseURL, protocol string, models []string, 
 		return err
 	}
 	if strings.TrimSpace(apiKey) != "" {
-		if err := (keychain.OSStore{}).Set(keychain.ProviderAccount(id), strings.TrimSpace(apiKey)); err != nil {
+		if err := a.keychain.Set(keychain.ProviderAccount(id), strings.TrimSpace(apiKey)); err != nil {
 			return fmt.Errorf("写入系统钥匙串失败: %w", err)
 		}
 	}
@@ -301,7 +301,7 @@ func (a *App) DeleteProvider(id string) error {
 	if err := a.saveConfig(c, path); err != nil {
 		return err
 	}
-	if err := (keychain.OSStore{}).Delete(keychain.ProviderAccount(id)); err != nil {
+	if err := a.keychain.Delete(keychain.ProviderAccount(id)); err != nil {
 		return fmt.Errorf("删除钥匙串条目失败: %w", err)
 	}
 	return nil
@@ -399,7 +399,7 @@ func (a *App) ConnectAgent(agentID, providerID, model string) error {
 		}
 		model = provider.Models[0]
 	}
-	if _, err := (keychain.OSStore{}).Get(keychain.ProviderAccount(providerID)); err != nil {
+	if _, err := a.keychain.Get(keychain.ProviderAccount(providerID)); err != nil {
 		return fmt.Errorf("供应商 %s 的 API Key 不在系统钥匙串", providerID)
 	}
 
