@@ -27,23 +27,32 @@ type App struct {
 	restoreOnce sync.Once
 	restoreErr  string
 	keychain    keychain.Store
+	edge        edgeRuntime
 }
 
 func NewApp() *App {
 	return &App{keychain: keychain.OSStore{}}
 }
 
-// startup 是 Wails 的生命周期回调。桌面端暂不需要启动逻辑。
+// startup 是 Wails 的生命周期回调。上次退出时 Codex 仍处于接入状态的话，
+// 这里把 Local Edge 拉起来，避免用户打开 Codex 时请求失败。
 func (a *App) startup(context.Context) {
+	a.startEdgeIfConnected()
+}
+
+// shutdown 在桌面进程退出时停止 Local Edge，并按配置恢复 Codex 接线。
+func (a *App) shutdown(context.Context) {
+	a.stopEdgeAndRestore()
 }
 
 // AgentState 描述本机 Agent 的状态，供界面顶部状态栏使用。
 type AgentState struct {
-	Configured  bool   `json:"configured"`
-	Mode        string `json:"mode"`
-	EdgeAddress string `json:"edgeAddress"`
-	ConfigPath  string `json:"configPath"`
-	Running     bool   `json:"running"`
+	Configured     bool   `json:"configured"`
+	Mode           string `json:"mode"`
+	EdgeAddress    string `json:"edgeAddress"`
+	ConfigPath     string `json:"configPath"`
+	Running        bool   `json:"running"`
+	ActiveProvider string `json:"activeProvider,omitempty"`
 }
 
 // SessionState 描述桌面客户端当前的登录状态。令牌只保存在 Go 进程和系统钥匙串中。
@@ -53,7 +62,7 @@ type SessionState struct {
 	RestoreError string          `json:"restoreError,omitempty"`
 }
 
-// GetAgentState 读取 Agent 配置文件。Local Edge 尚未实现，Running 固定为 false。
+// GetAgentState 读取 Agent 配置文件，并返回 Local Edge 是否正在运行。
 func (a *App) GetAgentState() (AgentState, error) {
 	path, err := config.DefaultPath()
 	if err != nil {
@@ -63,6 +72,7 @@ func (a *App) GetAgentState() (AgentState, error) {
 	state := AgentState{
 		EdgeAddress: fmt.Sprintf("127.0.0.1:%d", config.DefaultLocalEdgePort),
 		ConfigPath:  path,
+		Running:     edgeHealthy(config.DefaultLocalEdgePort),
 	}
 
 	cfg, err := config.Load(path)
@@ -76,6 +86,8 @@ func (a *App) GetAgentState() (AgentState, error) {
 	state.Configured = true
 	state.Mode = string(cfg.Mode)
 	state.EdgeAddress = fmt.Sprintf("127.0.0.1:%d", cfg.LocalEdgePort)
+	state.Running = edgeHealthy(cfg.LocalEdgePort)
+	state.ActiveProvider = cfg.ActiveProvider
 	return state, nil
 }
 

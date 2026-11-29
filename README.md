@@ -88,6 +88,12 @@ wails build -platform windows/amd64                          # 产物：build/bi
 前端绑定 `desktop/frontend/src/wailsjs` 由 `wails generate module` 生成，修改
 `desktop/app.go` 的导出方法后需要重新生成。
 
+桌面端已包含：
+
+- **供应商页**：添加/编辑本机供应商，API Key 只写入系统钥匙串，界面只显示是否已保存。
+- **接入页**：检测本机 Codex / Claude Code，选择供应商和模型后一键接入；接入后由桌面进程内的
+  Local Edge 转发，关闭桌面端会恢复 Codex 原配置（保留 `[model_providers.aigate]` 表）。
+
 ### 本机接入 Codex（不登录 ChatGPT）
 
 第一阶段只做同一协议转发：Codex 使用 OpenAI Responses，上游也必须是 Responses

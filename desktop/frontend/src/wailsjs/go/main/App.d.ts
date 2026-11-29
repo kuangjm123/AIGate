@@ -3,12 +3,26 @@
 import {main} from '../models';
 import {hubclient} from '../models';
 
+export function ConnectAgent(arg1:string,arg2:string,arg3:string):Promise<void>;
+
 export function CurrentSession():Promise<main.SessionState>;
 
+export function DeleteProvider(arg1:string):Promise<void>;
+
+export function DisconnectAgent(arg1:string):Promise<void>;
+
 export function GetAgentState():Promise<main.AgentState>;
+
+export function GetEdgeState():Promise<main.EdgeState>;
+
+export function ListAgents():Promise<Array<main.AgentView>>;
+
+export function ListProviders():Promise<Array<main.ProviderView>>;
 
 export function Login(arg1:string,arg2:string):Promise<hubclient.User>;
 
 export function Logout():Promise<void>;
 
 export function Register(arg1:string,arg2:string,arg3:string):Promise<hubclient.User>;
+
+export function SaveProvider(arg1:string,arg2:string,arg3:string,arg4:string,arg5:Array<string>,arg6:string):Promise<void>;

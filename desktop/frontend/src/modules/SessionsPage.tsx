@@ -4,11 +4,11 @@ export function SessionsPage() {
   return (
     <ModulePage
       title="会话"
-      summary="每次 Claude Code 或 Codex 的请求都会按会话归档在这里。"
+      summary="每次 Codex 的请求都会按会话归档在这里。"
       emptyTitle="还没有会话"
       emptyBody={
         <>
-          在终端运行 <span className="cmd">agent connect claude-code</span>，接入后发起第一次对话。
+          先到 <span className="cmd">接入</span> 页把 Codex 接到 AIGate，再发起第一次对话。
         </>
       }
     />

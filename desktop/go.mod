@@ -3,8 +3,8 @@ module github.com/kuangjm123/AIGate/desktop
 go 1.27
 
 require (
-	github.com/wailsapp/wails/v2 v2.17.1
 	github.com/kuangjm123/AIGate v0.0.0
+	github.com/wailsapp/wails/v2 v2.17.1
 )
 
 require (
@@ -25,6 +25,7 @@ require (
 	github.com/leaanthony/u v1.1.1 // indirect
 	github.com/mattn/go-colorable v0.1.15 // indirect
 	github.com/mattn/go-isatty v0.0.22 // indirect
+	github.com/pelletier/go-toml/v2 v2.4.3 // indirect
 	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
