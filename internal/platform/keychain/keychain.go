@@ -13,6 +13,11 @@ const ServiceName = "aigate-agent"
 
 var ErrNotFound = errors.New("keychain: item not found")
 
+// ProviderAccount 返回供应商 API Key 在钥匙串中的条目名。
+func ProviderAccount(id string) string {
+	return "provider/" + id
+}
+
 // Store 允许测试注入假实现。
 type Store interface {
 	Set(account, secret string) error

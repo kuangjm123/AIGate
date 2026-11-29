@@ -80,13 +80,14 @@ func TestUIOutsideRepoFails(t *testing.T) {
 }
 
 func TestStubCommandsReportNotImplemented(t *testing.T) {
-	for _, c := range commands {
+	stubs := []string{"pair", "doctor", "agents", "apply", "rollback", "update", "logout"}
+	for _, name := range stubs {
 		var out, errOut bytes.Buffer
-		if code := Run([]string{c.name}, &out, &errOut); code != 1 {
-			t.Errorf("%s: exit = %d, want 1", c.name, code)
+		if code := Run([]string{name}, &out, &errOut); code != 1 {
+			t.Errorf("%s: exit = %d, want 1", name, code)
 		}
 		if !strings.Contains(errOut.String(), ErrNotImplemented.Error()) {
-			t.Errorf("%s: stderr = %q", c.name, errOut.String())
+			t.Errorf("%s: stderr = %q", name, errOut.String())
 		}
 	}
 }

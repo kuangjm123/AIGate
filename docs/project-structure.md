@@ -45,8 +45,8 @@ AIGate/
 │   │   ├── discovery/       发现本机编码 Agent                  [占位]
 │   │   ├── adapters/        配置适配器接口                      [接口已完成]
 │   │   │   ├── claudecode/  Claude Code 适配器                  [占位]
-│   │   │   └── codex/       Codex 适配器                        [占位]
-│   │   ├── edge/            127.0.0.1 本地入口                  [占位]
+│   │   │   └── codex/       Codex 适配器                        [已完成]
+│   │   ├── edge/            127.0.0.1 本地入口                  [已完成]
 │   │   ├── syncclient/      Profile 同步类型                    [类型已完成]
 │   │   ├── hubclient/       Hub 控制面 HTTP 客户端（注册/登录） [已完成]
 │   │   ├── localsub/        本机订阅桥接（Phase 2）             [占位]
@@ -156,8 +156,8 @@ Hub 没有 Solo 角色，Solo 用户只运行 Agent。
 | `discovery` | 发现编码 Agent（§7.3） | 目录与职责说明 | Claude Code、Codex 只读检测（Phase 0） |
 | `adapters` | 适配器统一接口（§7.3、§7.4） | `Adapter` 接口（`ID`、`Detect`、`Inspect`、`Plan`、`Apply`、`Verify`、`Rollback`）；`InstallState`、`CurrentConfig`、`ChangeSet`、`AppliedState`、`RestoredState`；`Status` 枚举（applied、drift、failed、unsupported） | 接口可按需调整 |
 | `adapters/claudecode` | Claude Code 适配器（§7.3） | 占位 | `settings.json` 读写、Anthropic 协议（Phase 0） |
-| `adapters/codex` | Codex 适配器（§7.3） | 占位 | `config.toml` + catalog、Responses 协议（Phase 1） |
-| `edge` | 127.0.0.1 统一入口（§7.5） | 目录与职责说明 | 协议端点、模型目录合并、LocalEdgeToken 校验（Phase 0） |
+| `adapters/codex` | Codex 适配器（§7.3） | 可备份/写入/校验/回滚 `config.toml`，生成 model catalog；支持未登录 ChatGPT 的 Responses 接法 | 配置漂移提示、更多版本兼容 |
+| `edge` | 127.0.0.1 统一入口（§7.5） | 校验 LocalEdgeToken；OpenAI Responses/Chat 同协议透传；SSE 逐块转发 | 协议转换、多供应商路由、用量上报（后续） |
 | `syncclient` | Profile 同步（§7.7） | `Profile` 结构，JSON 字段与 §7.7 一致（`profileId`、`mode`、`allowedLocalModels` 等） | 轮询 ETag/revision、结果上报（Phase 0） |
 | `hubclient` | 访问 Hub 控制面 API（§9.2） | 注册、登录的 HTTP 客户端，解析 Hub 错误模型 | `/me`、令牌刷新、设备配对接口（后续） |
 | `localsub` | 本机订阅桥接（§7.6） | 目录与职责说明 | Claude Code 订阅，feature flag（Phase 2） |

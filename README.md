@@ -88,6 +88,43 @@ wails build -platform windows/amd64                          # 产物：build/bi
 前端绑定 `desktop/frontend/src/wailsjs` 由 `wails generate module` 生成，修改
 `desktop/app.go` 的导出方法后需要重新生成。
 
+### 本机接入 Codex（不登录 ChatGPT）
+
+第一阶段只做同一协议转发：Codex 使用 OpenAI Responses，上游也必须是 Responses
+（例如 DeepSeek）。Agent 在 `127.0.0.1` 启动 Local Edge，Codex 配置里只出现本机
+token，供应商 API Key 存在系统钥匙串。
+
+```powershell
+go build -o bin/agent.exe ./cmd/agent
+
+# 1. 配置供应商；key 从标准输入读取，不写进配置文件
+"sk-..." | .\bin\agent.exe provider add deepseek `
+  --base-url https://api.deepseek.com `
+  --model deepseek-flash `
+  --api-key-stdin
+
+# 2. 接入 Codex；Local Edge 没在跑时会自动拉起
+.\bin\agent.exe connect codex --provider deepseek --model deepseek-flash
+
+# 3. 查看状态、断开
+.\bin\agent.exe status
+.\bin\agent.exe disconnect codex
+```
+
+行为说明：
+
+- `connect` 会先备份 `$CODEX_HOME/config.toml`（默认 `~/.codex/config.toml`），再写入
+  `model_provider = "aigate"` 和 `[model_providers.aigate]`，并生成 `aigate-models.json`。
+- 断开或 `agent proxy` 正常退出时恢复接入前的顶层字段；`[model_providers.aigate]`
+  表保留，避免 Codex 历史对话报 `Model provider aigate not found`。
+- 恢复配置后需要重启 Codex 才会切回原 provider。
+- Codex 当前只接受 `wire_api = "responses"`；`openai_chat` 供应商暂不能用于 Codex。
+- 若 Codex 仍提示登录，可在 `config.toml` 顶层手动加 `forced_login_method = "api"`；
+  本工具默认不写这一行，避免影响已有的 ChatGPT 登录。
+- 前台调试 Local Edge 可运行 `.\bin\agent.exe proxy`；日志在
+  `%APPDATA%\aigate\logs\edge.log`，接线状态在 `%APPDATA%\aigate\codex-state.json`。
+
+
 ### 本地开发：数据库与 Hub
 
 ```powershell

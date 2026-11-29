@@ -14,19 +14,20 @@ var ErrNotImplemented = errors.New("尚未实现")
 type command struct {
 	name    string
 	summary string
-	run     func(args []string, stdout io.Writer) error
+	run     func(args []string, stdout, stderr io.Writer) error
 }
 
 var commands = []command{
 	{"pair", "浏览器配对，将本机绑定到 Hub 租户（Team 模式）", notImplemented},
-	{"status", "查看 Hub、本机订阅和 Agent 连接状态", notImplemented},
+	{"status", "查看 Agent、Local Edge 和 Codex 接线状态", runStatus},
 	{"doctor", "检查配置、端口、凭据和版本", notImplemented},
 	{"agents", "发现本机编码 Agent", notImplemented},
-	{"connect", "展示 diff 并接入指定 Agent", notImplemented},
-	{"disconnect", "恢复指定 Agent 接入前的配置", notImplemented},
+	{"provider", "管理本机供应商和 API Key", runProvider},
+	{"connect", "接入指定 Agent（当前支持 codex）", runConnect},
+	{"disconnect", "恢复指定 Agent 接入前的配置", runDisconnect},
+	{"proxy", "前台运行 Local Edge", runProxy},
 	{"apply", "应用最新 profile", notImplemented},
 	{"rollback", "回滚最近一次应用", notImplemented},
-	{"proxy", "前台运行本地入口（调试用）", notImplemented},
 	{"update", "签名更新", notImplemented},
 	{"logout", "解除本机与 Hub 的绑定", notImplemented},
 }
@@ -60,7 +61,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	if err := cmd.run(args[1:], stdout); err != nil {
+	if err := cmd.run(args[1:], stdout, stderr); err != nil {
 		fmt.Fprintf(stderr, "agent %s: %v\n", cmd.name, err)
 		return 1
 	}
@@ -87,6 +88,6 @@ func printUsage(w io.Writer) {
 	fmt.Fprintf(w, "  %-12s %s\n", "version", "打印版本号")
 }
 
-func notImplemented(_ []string, _ io.Writer) error {
+func notImplemented(_ []string, _, _ io.Writer) error {
 	return ErrNotImplemented
 }
