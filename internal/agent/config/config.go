@@ -55,7 +55,7 @@ func DefaultPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "AIGate", "agent.json"), nil
+	return filepath.Join(dir, "aigate", "agent.json"), nil
 }
 
 func Load(path string) (Config, error) {

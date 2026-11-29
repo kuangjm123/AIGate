@@ -16,7 +16,7 @@ var (
 	ErrExpiredToken = errors.New("expired token")
 )
 
-const tokenIssuer = "AIGate"
+const tokenIssuer = "aigate"
 
 // TokenIssuer 签发和校验 HS256 JWT。
 type TokenIssuer struct {

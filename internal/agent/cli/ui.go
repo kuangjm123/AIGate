@@ -13,7 +13,7 @@ import (
 const desktopMarker = "wails.json"
 
 // runUI 在仓库的 desktop/ 目录执行 wails dev，前端热更新和桌面窗口一起启动。
-// 只用于开发；打包后的程序直接运行 AIGate-agent.exe。
+// 只用于开发；打包后的程序直接运行 aigate-agent.exe。
 func runUI(stdout, stderr io.Writer) error {
 	dir, err := findDesktopDir()
 	if err != nil {

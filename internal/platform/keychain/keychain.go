@@ -9,7 +9,7 @@ import (
 )
 
 // ServiceName 是所有条目的统一服务名。
-const ServiceName = "AIGate-agent"
+const ServiceName = "aigate-agent"
 
 var ErrNotFound = errors.New("keychain: item not found")
 

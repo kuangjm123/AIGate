@@ -15,7 +15,7 @@ Go module 名为 `github.com/kuangjm123/AIGate`，与 GitHub 仓库保持一致�
 ```powershell
 go build ./...
 go test ./...
-go run ./cmd/hub --role=control --database-url postgres://user:pass@localhost:5432/AIGate
+go run ./cmd/hub --role=control --database-url postgres://user:pass@localhost:5432/aigate
 go run ./cmd/agent help
 ```
 
@@ -49,7 +49,7 @@ npm run dev   # http://localhost:5173，/api 代理到 Hub
 ```powershell
 .\scripts\build-console.ps1     # 或 .\scripts\build.ps1 生成 bin/hub.exe
 go run ./cmd/hub --role=control --listen=127.0.0.1:8080 `
-  --database-url "postgres://AIGate:devpass@localhost:5432/AIGate?sslmode=disable"
+  --database-url "postgres://aigate:devpass@localhost:5432/aigate?sslmode=disable"
 ```
 
 打开 `http://localhost:8080` 就是控制台。没构建前端时，页面会提示“控制台尚未构建”。
@@ -75,7 +75,7 @@ Agent 桌面客户端（Wails，`desktop/`，独立 Go module，直接调用 `in
 cd desktop
 go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1   # 仅首次
 wails dev                                                    # 开发模式
-wails build -platform windows/amd64                          # 产物：build/bin/AIGate-agent.exe
+wails build -platform windows/amd64                          # 产物：build/bin/aigate-agent.exe
 ```
 
 客户端包含会话、路由、用量三个模块（内容待实现）。右上角注册和登录已接入 Hub：
@@ -96,7 +96,7 @@ docker compose -f deploy/compose/docker-compose.yml up -d postgres
 
 cd C:\repository\AIGate
 go run ./cmd/hub --role=control --listen=127.0.0.1:8080 `
-  --database-url "postgres://AIGate:devpass@localhost:5432/AIGate?sslmode=disable"
+  --database-url "postgres://aigate:devpass@localhost:5432/aigate?sslmode=disable"
 ```
 
 Hub 启动时会自动执行 `migrations/` 下尚未应用的迁移。开发环境未设置 `HUB_JWT_SECRET`
