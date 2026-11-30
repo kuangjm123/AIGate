@@ -63,6 +63,10 @@ wire_api = "responses"
 	if _, err := os.Stat(filepath.Join(dir, CatalogName)); err != nil {
 		t.Fatalf("catalog not written: %v", err)
 	}
+	catalog := readFile(t, filepath.Join(dir, CatalogName))
+	if !strings.Contains(catalog, `"experimental_supported_tools"`) {
+		t.Fatalf("catalog missing experimental_supported_tools:\n%s", catalog)
+	}
 
 	st := state.Codex{
 		Connected:    true,

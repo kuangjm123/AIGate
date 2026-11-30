@@ -1,11 +1,18 @@
 package codex
 
 import (
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
 )
+
+// baseInstructions 是 Codex 模型目录要求的 base_instructions。Codex 在自定义
+// provider + model_catalog_json 模式下会把它作为系统提示；缺失时整份配置无法加载。
+//
+//go:embed instructions.md
+var baseInstructions string
 
 // WriteCatalog 生成/更新 Codex 的模型目录文件。保留用户添加的模型和字段，
 // 只覆盖 AIGate 管理的模型条目。返回文件哈希，以及文件是否由本次创建。
@@ -72,6 +79,7 @@ func catalogEntry(slug string, priority int) map[string]any {
 		"slug":                             slug,
 		"display_name":                     slug,
 		"description":                      slug + " via AIGate",
+		"base_instructions":                baseInstructions,
 		"default_reasoning_level":          "high",
 		"supported_reasoning_levels":       levels("low", "medium", "high"),
 		"shell_type":                       "unified_exec",
@@ -81,6 +89,7 @@ func catalogEntry(slug string, priority int) map[string]any {
 		"support_verbosity":                false,
 		"apply_patch_tool_type":            "freeform",
 		"truncation_policy":                map[string]any{"mode": "tokens", "limit": 10000},
+		"experimental_supported_tools":     []any{},
 		"input_modalities":                 []any{"text"},
 		"context_window":                   1000000,
 		"effective_context_window_percent": 95,
