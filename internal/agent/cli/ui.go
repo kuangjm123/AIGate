@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 const desktopMarker = "wails.json"
@@ -27,10 +28,40 @@ func runUI(stdout, stderr io.Writer) error {
 	fmt.Fprintf(stdout, "启动桌面客户端（开发模式）：%s\n", dir)
 	cmd := exec.Command(wails, "dev")
 	cmd.Dir = dir
+	cmd.Env = wailsEnv(os.Environ())
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	return cmd.Run()
+}
+
+// wailsEnv 修正 Windows 上常见的两个开发问题：
+//   - 32 位 Wails/Go 会编译出 386 的 WebView2 应用，启动时 Focus 可能报参数错误；
+//   - Wails 2.17 的 dev server 默认拒绝 wails.localhost 这个 Host。
+func wailsEnv(env []string) []string {
+	set := func(key, value string) {
+		prefix := key + "="
+		for i, item := range env {
+			if strings.HasPrefix(item, prefix) {
+				env[i] = prefix + value
+				return
+			}
+		}
+		env = append(env, prefix+value)
+	}
+
+	set("GOOS", runtime.GOOS)
+	set("GOARCH", runtime.GOARCH)
+
+	hosts := "wails.localhost"
+	if existing := os.Getenv("WAILS_DEV_ALLOWED_HOSTS"); existing != "" {
+		hosts = existing
+		if !strings.Contains(existing, "wails.localhost") {
+			hosts += ",wails.localhost"
+		}
+	}
+	set("WAILS_DEV_ALLOWED_HOSTS", hosts)
+	return env
 }
 
 // findDesktopDir 从当前目录向上查找 Wails 项目。支持在仓库根、cmd/agent 或 desktop/ 下运行。

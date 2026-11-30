@@ -94,6 +94,16 @@ wails build -platform windows/amd64                          # 产物：build/bi
 - **接入页**：检测本机 Codex / Claude Code，选择供应商和模型后一键接入；接入后由桌面进程内的
   Local Edge 转发，关闭桌面端会恢复 Codex 原配置（保留 `[model_providers.aigate]` 表）。
 
+`agent ui` 会用当前 Go 的 `GOOS/GOARCH` 构建，并自动设置
+`WAILS_DEV_ALLOWED_HOSTS=wails.localhost`。如果直接运行 `wails dev` 遇到
+`Host "wails.localhost:34115" is not an allowed host`，先确认 Wails 是 64 位版本：
+
+```powershell
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+```
+
+32 位的 Wails 会编译出 386 的 WebView2 应用，启动时可能报 `The parameter is incorrect`。
+
 ### 本机接入 Codex（不登录 ChatGPT）
 
 第一阶段只做同一协议转发：Codex 使用 OpenAI Responses，上游也必须是 Responses
