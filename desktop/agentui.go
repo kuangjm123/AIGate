@@ -292,7 +292,7 @@ func (a *App) DeleteProvider(id string) error {
 	if err != nil {
 		return err
 	}
-	if st.Connected && st.ProviderID == id {
+	if st.Connected && (st.ProviderID == id || st.ProviderID == "") {
 		return fmt.Errorf("供应商 %s 正在被 Codex 使用，请先断开 Codex", id)
 	}
 	if !c.RemoveProvider(id) {
@@ -383,30 +383,60 @@ func (a *App) ConnectAgent(agentID, providerID, model string) error {
 	if err != nil {
 		return err
 	}
-	if providerID == "" {
-		providerID = c.ActiveProvider
+
+	allProviders := providerID == ""
+	var scope []config.Provider
+	if allProviders {
+		for _, p := range c.Providers {
+			if p.Protocol == config.ProtocolOpenAIResponses {
+				scope = append(scope, p)
+			}
+		}
+		if len(scope) == 0 {
+			return fmt.Errorf("请先添加至少一个 OpenAI Responses 供应商")
+		}
+		providerID = scope[0].ID
+	} else {
+		provider, ok := c.Provider(providerID)
+		if !ok {
+			return fmt.Errorf("供应商 %s 不存在", providerID)
+		}
+		if provider.Protocol != config.ProtocolOpenAIResponses {
+			return fmt.Errorf("Codex 只支持 Responses 协议，当前供应商是 %s", provider.Protocol)
+		}
+		scope = []config.Provider{provider}
 	}
-	provider, ok := c.Provider(providerID)
-	if !ok {
-		return fmt.Errorf("供应商 %s 不存在", providerID)
+
+	models := make([]string, 0)
+	for _, p := range scope {
+		models = append(models, p.ModelSlugs()...)
 	}
-	if provider.Protocol != config.ProtocolOpenAIResponses {
-		return fmt.Errorf("Codex 只支持 Responses 协议，当前供应商是 %s", provider.Protocol)
+	if len(models) == 0 {
+		return fmt.Errorf("供应商没有配置模型")
 	}
 	if strings.TrimSpace(model) == "" {
-		if len(provider.Models) == 0 {
-			return fmt.Errorf("供应商没有配置模型")
+		model = models[0]
+	} else if !strings.Contains(model, "/") {
+		prefixed := scope[0].ID + "/" + model
+		if !contains(models, prefixed) {
+			return fmt.Errorf("模型 %s 不在供应商模型列表中", model)
 		}
-		model = provider.Models[0]
+		model = prefixed
 	}
-	if _, err := a.keychain.Get(keychain.ProviderAccount(providerID)); err != nil {
-		return fmt.Errorf("供应商 %s 的 API Key 不在系统钥匙串", providerID)
+	if !contains(models, model) {
+		return fmt.Errorf("模型 %s 不在当前供应商模型列表中", model)
+	}
+
+	for _, p := range scope {
+		if _, err := a.keychain.Get(keychain.ProviderAccount(p.ID)); err != nil {
+			return fmt.Errorf("供应商 %s 的 API Key 不在系统钥匙串", p.ID)
+		}
 	}
 
 	if err := ensureToken(&c); err != nil {
 		return err
 	}
-	c.ActiveProvider = providerID
+	c.ActiveProvider = scope[0].ID
 	if err := a.saveConfig(c, configPath); err != nil {
 		return err
 	}
@@ -433,10 +463,6 @@ func (a *App) ConnectAgent(agentID, providerID, model string) error {
 		}
 	}
 
-	models := append([]string(nil), provider.Models...)
-	if !contains(models, model) {
-		models = append(models, model)
-	}
 	result, err := codex.Apply(codexPath, codex.Wiring{
 		Model:       model,
 		EdgeBaseURL: edgeBaseURL(c),
@@ -462,7 +488,11 @@ func (a *App) ConnectAgent(agentID, providerID, model string) error {
 		}
 	}
 	st.Connected = true
-	st.ProviderID = provider.ID
+	if allProviders {
+		st.ProviderID = ""
+	} else {
+		st.ProviderID = scope[0].ID
+	}
 	st.Model = model
 	st.ConfigHash = result.ConfigHash
 	st.CatalogPath = result.CatalogPath

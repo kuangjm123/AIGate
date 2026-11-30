@@ -141,6 +141,40 @@ func TestInlineModelProviders(t *testing.T) {
 	}
 }
 
+func TestCatalogRemovesStaleManagedModels(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	catalogPath := filepath.Join(dir, CatalogName)
+	existing := `{
+  "models": [
+    {"slug": "old/model", "description": "old/model via AIGate"},
+    {"slug": "user/model", "description": "user model"}
+  ]
+}`
+	if err := os.WriteFile(catalogPath, []byte(existing), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Apply(path, Wiring{
+		Model:       "a/model-a",
+		EdgeBaseURL: "http://127.0.0.1:4319/v1",
+		Token:       "t",
+		Models:      []string{"a/model-a"},
+	}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+
+	data := readFile(t, catalogPath)
+	if strings.Contains(data, "old/model") {
+		t.Fatalf("stale managed model kept:\n%s", data)
+	}
+	if !strings.Contains(data, "user/model") {
+		t.Fatalf("user model removed:\n%s", data)
+	}
+	if !strings.Contains(data, "a/model-a") {
+		t.Fatalf("new model missing:\n%s", data)
+	}
+}
+
 func readFile(t *testing.T, path string) string {
 	t.Helper()
 	data, err := os.ReadFile(path)

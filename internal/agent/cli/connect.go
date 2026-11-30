@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/kuangjm123/AIGate/internal/agent/adapters/codex"
@@ -15,7 +16,7 @@ import (
 
 func runConnect(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("用法: agent connect codex --provider <id> [--model <model>]")
+		return fmt.Errorf("用法: agent connect codex [--provider <id>] [--model <provider/model>]")
 	}
 	switch args[0] {
 	case "codex":
@@ -38,38 +39,61 @@ func connectCodex(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if *providerID == "" {
-		switch {
-		case c.ActiveProvider != "":
-			*providerID = c.ActiveProvider
-		case len(c.Providers) == 1:
-			*providerID = c.Providers[0].ID
-		default:
-			return fmt.Errorf("请通过 --provider 指定供应商（先运行 agent provider list 查看）")
+
+	allProviders := *providerID == ""
+	var scope []config.Provider
+	if allProviders {
+		for _, p := range c.Providers {
+			if p.Protocol == config.ProtocolOpenAIResponses {
+				scope = append(scope, p)
+			}
 		}
+		if len(scope) == 0 {
+			return fmt.Errorf("请先添加至少一个 OpenAI Responses 供应商")
+		}
+		*providerID = scope[0].ID
+	} else {
+		provider, ok := c.Provider(*providerID)
+		if !ok {
+			return fmt.Errorf("供应商 %q 不存在，请先运行 agent provider add", *providerID)
+		}
+		if provider.Protocol != config.ProtocolOpenAIResponses {
+			return fmt.Errorf("Codex 当前只支持 Responses 协议，供应商 %q 的协议是 %s", provider.ID, provider.Protocol)
+		}
+		scope = []config.Provider{provider}
 	}
 
-	provider, ok := c.Provider(*providerID)
-	if !ok {
-		return fmt.Errorf("供应商 %q 不存在，请先运行 agent provider add", *providerID)
+	models := make([]string, 0)
+	for _, p := range scope {
+		models = append(models, p.ModelSlugs()...)
 	}
-	if provider.Protocol != config.ProtocolOpenAIResponses {
-		return fmt.Errorf("Codex 当前只支持 Responses 协议，供应商 %q 的协议是 %s", provider.ID, provider.Protocol)
+	if len(models) == 0 {
+		return fmt.Errorf("供应商没有配置模型，请重新运行 agent provider add 并加上 --model")
 	}
+
 	if *model == "" {
-		if len(provider.Models) == 0 {
-			return fmt.Errorf("供应商 %q 没有配置模型，请重新运行 agent provider add 并加上 --model", provider.ID)
+		*model = models[0]
+	} else if !strings.Contains(*model, "/") {
+		prefixed := scope[0].ID + "/" + *model
+		if !containsString(models, prefixed) {
+			return fmt.Errorf("模型 %q 不在供应商模型列表中，可用：%s", *model, strings.Join(models, ", "))
 		}
-		*model = provider.Models[0]
+		*model = prefixed
 	}
-	if _, err := (keychain.OSStore{}).Get(keychain.ProviderAccount(provider.ID)); err != nil {
-		return fmt.Errorf("供应商 %q 的 API Key 不在系统钥匙串，请重新运行 agent provider add", provider.ID)
+	if !containsString(models, *model) {
+		return fmt.Errorf("模型 %q 不在当前供应商模型列表中，可用：%s", *model, strings.Join(models, ", "))
+	}
+
+	for _, p := range scope {
+		if _, err := (keychain.OSStore{}).Get(keychain.ProviderAccount(p.ID)); err != nil {
+			return fmt.Errorf("供应商 %q 的 API Key 不在系统钥匙串，请重新运行 agent provider add", p.ID)
+		}
 	}
 
 	if err := ensureToken(&c); err != nil {
 		return err
 	}
-	c.ActiveProvider = provider.ID
+	c.ActiveProvider = scope[0].ID
 	if err := config.Save(configPath, c); err != nil {
 		return err
 	}
@@ -99,9 +123,6 @@ func connectCodex(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-
-	models := append([]string(nil), provider.Models...)
-	models = appendMissing(models, *model)
 
 	fresh := !st.Connected || st.CodexPath != codexPath
 	backup := ""
@@ -155,7 +176,11 @@ func connectCodex(args []string, stdout, stderr io.Writer) error {
 	}
 
 	st.Connected = true
-	st.ProviderID = provider.ID
+	if allProviders {
+		st.ProviderID = ""
+	} else {
+		st.ProviderID = scope[0].ID
+	}
 	st.Model = *model
 	st.ConfigHash = result.ConfigHash
 	st.CatalogPath = result.CatalogPath
@@ -182,7 +207,11 @@ func connectCodex(args []string, stdout, stderr io.Writer) error {
 	}
 
 	fmt.Fprintf(stdout, "已接入 Codex：\n")
-	fmt.Fprintf(stdout, "  供应商: %s (%s)\n", provider.ID, provider.BaseURL)
+	if allProviders {
+		fmt.Fprintf(stdout, "  供应商: 全部（%d 个）\n", len(scope))
+	} else {
+		fmt.Fprintf(stdout, "  供应商: %s (%s)\n", scope[0].ID, scope[0].BaseURL)
+	}
 	fmt.Fprintf(stdout, "  模型:   %s\n", *model)
 	fmt.Fprintf(stdout, "  入口:   %s\n", edgeBaseURL(c))
 	fmt.Fprintf(stdout, "  配置:   %s\n", codexPath)
@@ -191,11 +220,11 @@ func connectCodex(args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
-func appendMissing(list []string, item string) []string {
+func containsString(list []string, item string) bool {
 	for _, v := range list {
 		if v == item {
-			return list
+			return true
 		}
 	}
-	return append(list, item)
+	return false
 }

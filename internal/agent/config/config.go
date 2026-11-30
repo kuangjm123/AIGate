@@ -156,6 +156,37 @@ func (c *Config) RemoveProvider(id string) bool {
 	return false
 }
 
+// ModelSlugs 返回该供应商在 Codex 目录中的模型 id，格式为 provider/model。
+func (p Provider) ModelSlugs() []string {
+	out := make([]string, 0, len(p.Models))
+	for _, m := range p.Models {
+		if m = strings.TrimSpace(m); m != "" {
+			out = append(out, p.ID+"/"+m)
+		}
+	}
+	return out
+}
+
+// ModelSlugs 返回匹配协议的所有供应商模型，供 Codex 目录和路由使用。
+func (c Config) ModelSlugs(protocol Protocol) []string {
+	var out []string
+	for _, p := range c.Providers {
+		if p.Protocol == protocol {
+			out = append(out, p.ModelSlugs()...)
+		}
+	}
+	return out
+}
+
+// SplitModelSlug 把 provider/model 拆成供应商 id 和上游模型名。
+func SplitModelSlug(slug string) (providerID, model string, ok bool) {
+	at := strings.Index(slug, "/")
+	if at <= 0 || at == len(slug)-1 {
+		return "", "", false
+	}
+	return slug[:at], slug[at+1:], true
+}
+
 // RestoreCodexOnExit 返回退出时是否恢复 Codex 配置，默认 true。
 func (c Config) RestoreCodexOnExit() bool {
 	if c.RestoreOnExit == nil {

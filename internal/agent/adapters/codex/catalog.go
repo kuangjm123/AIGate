@@ -35,14 +35,24 @@ func WriteCatalog(path string, models []string) (string, bool, error) {
 	}
 
 	entries, _ := doc["models"].([]any)
-	index := make(map[string]int, len(entries))
-	for i, raw := range entries {
-		if m, ok := raw.(map[string]any); ok {
-			if slug, _ := m["slug"].(string); slug != "" {
-				index[slug] = i
-			}
+	kept := make([]any, 0, len(entries)+len(models))
+	index := make(map[string]int, len(entries)+len(models))
+	for _, raw := range entries {
+		m, ok := raw.(map[string]any)
+		if !ok {
+			kept = append(kept, raw)
+			continue
+		}
+		if managedEntry(m) {
+			// 上一次接入生成的条目，稍后按当前列表重建。
+			continue
+		}
+		kept = append(kept, m)
+		if slug, _ := m["slug"].(string); slug != "" {
+			index[slug] = len(kept) - 1
 		}
 	}
+	entries = kept
 
 	for i, model := range models {
 		if model == "" {
@@ -75,9 +85,13 @@ func WriteCatalog(path string, models []string) (string, bool, error) {
 }
 
 func catalogEntry(slug string, priority int) map[string]any {
+	display := slug
+	if at := strings.Index(slug, "/"); at > 0 && at < len(slug)-1 {
+		display = slug[:at] + " · " + slug[at+1:]
+	}
 	entry := map[string]any{
 		"slug":                             slug,
-		"display_name":                     slug,
+		"display_name":                     display,
 		"description":                      slug + " via AIGate",
 		"base_instructions":                baseInstructions,
 		"default_reasoning_level":          "high",
@@ -115,4 +129,9 @@ func levels(names ...string) []any {
 		out = append(out, map[string]any{"effort": name, "description": ""})
 	}
 	return out
+}
+
+func managedEntry(m map[string]any) bool {
+	desc, _ := m["description"].(string)
+	return strings.HasSuffix(desc, " via AIGate")
 }

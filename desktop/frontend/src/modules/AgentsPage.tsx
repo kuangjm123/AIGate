@@ -57,12 +57,23 @@ export function AgentsPage() {
     [providers],
   );
 
-  function defaultChoice(agent: main.AgentView): Choice {
+  function modelsFor(agent: main.AgentView, providerID: string): string[] {
     const candidates = providersFor(agent.protocol);
-    const fallback = candidates.find((p) => p.active) ?? candidates[0];
+    if (!providerID) {
+      return candidates.flatMap((p) => p.models.map((m) => `${p.id}/${m}`));
+    }
+    const provider = candidates.find((p) => p.id === providerID);
+    return provider ? provider.models.map((m) => `${provider.id}/${m}`) : [];
+  }
+
+  function defaultChoice(agent: main.AgentView): Choice {
+    if (agent.connected) {
+      return { providerId: agent.providerId ?? "", model: agent.model ?? "" };
+    }
+    const candidates = providersFor(agent.protocol);
     return {
-      providerId: agent.providerId ?? fallback?.id ?? "",
-      model: agent.model ?? fallback?.models[0] ?? "",
+      providerId: "",
+      model: candidates[0] ? `${candidates[0].id}/${candidates[0].models[0]}` : "",
     };
   }
 
@@ -84,7 +95,7 @@ export function AgentsPage() {
 
   async function handleConnect(agent: main.AgentView) {
     const choice = choiceFor(agent);
-    if (!choice.providerId) {
+    if (providersFor(agent.protocol).length === 0) {
       setError("请先在「供应商」页添加一个匹配协议的供应商");
       return;
     }
@@ -138,13 +149,16 @@ export function AgentsPage() {
         {agents.map((agent) => {
           const candidates = providersFor(agent.protocol);
           const choice = choiceFor(agent);
-          const provider = candidates.find((p) => p.id === choice.providerId);
+          const modelOptions = modelsFor(agent, choice.providerId);
+          const scopeProviders = choice.providerId
+            ? candidates.filter((p) => p.id === choice.providerId)
+            : candidates;
           const canConnect =
             agent.supported &&
             agent.detected &&
             !agent.connected &&
-            candidates.length > 0 &&
-            provider?.hasKey;
+            scopeProviders.length > 0 &&
+            scopeProviders.every((p) => p.hasKey);
           return (
             <li key={agent.id} className="item agent-item">
               <div className="item-main">
@@ -159,7 +173,7 @@ export function AgentsPage() {
                   <span className="mono">{agent.configPath}</span>
                   {agent.connected && (
                     <span>
-                      当前：{agent.providerId} / {agent.model}
+                      当前：{agent.providerId || "全部供应商"} / {agent.model}
                     </span>
                   )}
                   {agent.message && <span className="warn-text">{agent.message}</span>}
@@ -172,14 +186,14 @@ export function AgentsPage() {
                       <select
                         value={choice.providerId}
                         onChange={(e) => {
-                          const p = candidates.find((x) => x.id === e.target.value);
+                          const providerID = e.target.value;
                           updateChoice(agent.id, {
-                            providerId: e.target.value,
-                            model: p?.models[0] ?? "",
+                            providerId: providerID,
+                            model: modelsFor(agent, providerID)[0] ?? "",
                           });
                         }}
                       >
-                        <option value="">请选择</option>
+                        <option value="">全部供应商</option>
                         {candidates.map((p) => (
                           <option key={p.id} value={p.id}>
                             {p.name || p.id}
@@ -194,10 +208,10 @@ export function AgentsPage() {
                         list={`models-${agent.id}`}
                         value={choice.model}
                         onChange={(e) => updateChoice(agent.id, { model: e.target.value })}
-                        placeholder={provider?.models[0] ?? "模型 id"}
+                        placeholder={modelOptions[0] ?? "provider/model"}
                       />
                       <datalist id={`models-${agent.id}`}>
-                        {(provider?.models ?? []).map((m) => (
+                        {modelOptions.map((m) => (
                           <option key={m} value={m} />
                         ))}
                       </datalist>

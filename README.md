@@ -94,6 +94,16 @@ wails build -platform windows/amd64                          # 产物：build/bi
 - **接入页**：检测本机 Codex / Claude Code，选择供应商和模型后一键接入；接入后由桌面进程内的
   Local Edge 转发，关闭桌面端会恢复 Codex 原配置（保留 `[model_providers.aigate]` 表）。
 
+Codex 里始终只有一个 provider `AIGate`，多个供应商通过模型前缀区分：
+
+```
+ds/deepseek-v4-pro      → 用 ds 的 base_url 和 Key
+ds2/deepseek-flash      → 用 ds2 的 base_url 和 Key
+```
+
+本地 edge 按 `provider/model` 选择供应商，再把前缀去掉后转发给上游。接入页选「全部供应商」
+时，目录会包含所有 Responses 供应商的模型；选单个供应商时只包含该供应商。
+
 `agent ui` 会用当前 Go 的 `GOOS/GOARCH` 构建，并自动设置
 `WAILS_DEV_ALLOWED_HOSTS=wails.localhost`。如果直接运行 `wails dev` 遇到
 `Host "wails.localhost:34115" is not an allowed host`，先确认 Wails 是 64 位版本：

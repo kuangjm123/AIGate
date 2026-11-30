@@ -3,6 +3,7 @@
 package edge
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -19,6 +20,8 @@ import (
 	"github.com/kuangjm123/AIGate/internal/agent/config"
 	"github.com/kuangjm123/AIGate/internal/platform/keychain"
 )
+
+const maxRequestBody = 64 << 20
 
 // Server 是 Local Edge 的 HTTP 入口。
 type Server struct {
@@ -135,18 +138,30 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	provider, err := activeProvider(cfg)
+	if r.URL.Path == "/models" || r.URL.Path == "/v1/models" {
+		s.models(w, cfg)
+		return
+	}
+
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxRequestBody+1))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "读取请求体失败")
+		return
+	}
+	if len(body) > maxRequestBody {
+		writeError(w, http.StatusRequestEntityTooLarge, "body_too_large", "请求体超过 64MB")
+		return
+	}
+
+	provider, body, err := routeProvider(cfg, body)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, "no_provider", err.Error())
 		return
 	}
-	if provider.Protocol != config.ProtocolOpenAIResponses && provider.Protocol != config.ProtocolOpenAIChat {
-		writeError(w, http.StatusBadRequest, "unsupported_protocol", "当前版本只支持 OpenAI Responses/Chat 同协议转发")
-		return
-	}
-
-	if r.URL.Path == "/models" || r.URL.Path == "/v1/models" {
-		s.models(w, provider)
+	switch provider.Protocol {
+	case config.ProtocolOpenAIResponses, config.ProtocolOpenAIChat, config.ProtocolAnthropic:
+	default:
+		writeError(w, http.StatusBadRequest, "unsupported_protocol", "当前版本不支持该供应商协议")
 		return
 	}
 
@@ -162,14 +177,25 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := http.NewRequestWithContext(r.Context(), r.Method, target, r.Body)
+	var reader io.Reader
+	if len(body) > 0 {
+		reader = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(r.Context(), r.Method, target, reader)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
 	copyRequestHeaders(req.Header, r.Header)
-	req.Header.Set("Authorization", "Bearer "+key)
-	req.ContentLength = r.ContentLength
+	if provider.Protocol == config.ProtocolAnthropic {
+		req.Header.Set("x-api-key", key)
+		if req.Header.Get("anthropic-version") == "" {
+			req.Header.Set("anthropic-version", "2023-06-01")
+		}
+	} else {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	req.ContentLength = int64(len(body))
 
 	resp, err := s.Client.Do(req)
 	if err != nil {
@@ -189,14 +215,57 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) models(w http.ResponseWriter, provider config.Provider) {
-	models := make([]map[string]any, 0, len(provider.Models))
-	for _, id := range provider.Models {
-		models = append(models, map[string]any{
-			"id":       id,
-			"object":   "model",
-			"owned_by": provider.ID,
-		})
+// routeProvider 根据请求里的 model 选择供应商。model 形如 provider/model 时，
+// 使用该供应商并把 model 改回上游模型名；否则回退到 ActiveProvider。
+func routeProvider(cfg config.Config, body []byte) (config.Provider, []byte, error) {
+	if len(body) == 0 {
+		p, err := activeProvider(cfg)
+		return p, body, err
+	}
+
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(body, &obj); err != nil {
+		p, err := activeProvider(cfg)
+		return p, body, err
+	}
+	var model string
+	if raw, ok := obj["model"]; ok {
+		_ = json.Unmarshal(raw, &model)
+	}
+	if providerID, upstream, ok := config.SplitModelSlug(model); ok {
+		if provider, exists := cfg.Provider(providerID); exists {
+			rewritten, err := json.Marshal(upstream)
+			if err != nil {
+				return config.Provider{}, nil, err
+			}
+			obj["model"] = rewritten
+			out, err := json.Marshal(obj)
+			if err != nil {
+				return config.Provider{}, nil, err
+			}
+			return provider, out, nil
+		}
+	}
+
+	p, err := activeProvider(cfg)
+	return p, body, err
+}
+
+func (s *Server) models(w http.ResponseWriter, cfg config.Config) {
+	var models []map[string]any
+	for _, p := range cfg.Providers {
+		switch p.Protocol {
+		case config.ProtocolOpenAIResponses, config.ProtocolOpenAIChat:
+		default:
+			continue
+		}
+		for _, m := range p.Models {
+			models = append(models, map[string]any{
+				"id":       p.ID + "/" + m,
+				"object":   "model",
+				"owned_by": p.ID,
+			})
+		}
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	writeJSON(w, http.StatusOK, map[string]any{"object": "list", "data": models})

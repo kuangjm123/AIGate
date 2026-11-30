@@ -1,10 +1,12 @@
 package edge
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/kuangjm123/AIGate/internal/agent/config"
@@ -113,6 +115,72 @@ func TestModelsWithoutKey(t *testing.T) {
 	}
 	if !strings.Contains(string(body), "deepseek-flash") {
 		t.Fatalf("models body = %s", body)
+	}
+}
+
+func TestProxyRoutesByModelPrefix(t *testing.T) {
+	var hitA, hitB atomic.Int32
+	gotB := make(chan string, 1)
+
+	upstreamA := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hitA.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer upstreamA.Close()
+	upstreamB := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hitB.Add(1)
+		body, _ := io.ReadAll(r.Body)
+		gotB <- string(body)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer upstreamB.Close()
+
+	dir := t.TempDir()
+	path := dir + "/agent.json"
+	cfg := config.Config{
+		Mode:           config.ModeSolo,
+		LocalEdgePort:  4319,
+		LocalEdgeToken: "local-token",
+		Providers: []config.Provider{
+			{ID: "a", BaseURL: upstreamA.URL, Protocol: config.ProtocolOpenAIResponses, Models: []string{"model-a"}},
+			{ID: "b", BaseURL: upstreamB.URL, Protocol: config.ProtocolOpenAIResponses, Models: []string{"model-b"}},
+		},
+		ActiveProvider: "a",
+	}
+	if err := config.Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	keys := fakeKeys{
+		keychain.ProviderAccount("a"): "key-a",
+		keychain.ProviderAccount("b"): "key-b",
+	}
+	edgeSrv := httptest.NewServer(New("127.0.0.1:0", path, keys).Handler())
+	defer edgeSrv.Close()
+
+	req, _ := http.NewRequest(http.MethodPost, edgeSrv.URL+"/v1/responses", strings.NewReader(`{"model":"b/model-b","input":"hi"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+cfg.LocalEdgeToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	if hitA.Load() != 0 {
+		t.Fatalf("provider a should not be called")
+	}
+	if hitB.Load() != 1 {
+		t.Fatalf("provider b calls = %d", hitB.Load())
+	}
+	var body map[string]any
+	if err := json.Unmarshal([]byte(<-gotB), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["model"] != "model-b" {
+		t.Fatalf("upstream model = %v", body["model"])
 	}
 }
 
